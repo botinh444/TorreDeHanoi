@@ -1,0 +1,236 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.Stack;
+import java.util.ArrayList;
+import java.util.List;
+
+public class HanoiGame extends JFrame {
+    private static final int WIDTH = 800;
+    private static final int HEIGHT = 600;
+    private static final int TOWER_WIDTH = 20;
+    private static final int TOWER_HEIGHT = 200;
+    private static final int BASE_HEIGHT = 20;
+    private static final int DISK_HEIGHT = 25;
+    private static final int MIN_DISK_WIDTH = 40;
+    private static final int DISK_WIDTH_INCREMENT = 30;
+    private static final int NUM_DISKS = 4;
+
+    private List<Stack<Integer>> towers;
+    private int selectedTower = -1;
+    private boolean playerMode;
+    private Timer autoTimer;
+    private List<int[]> moves;
+    private int currentMoveIndex;
+
+    private Color[] diskColors = {
+            Color.GRAY, Color.BLACK, Color.GREEN, Color.DARK_GRAY,
+            Color.ORANGE, Color.MAGENTA, Color.CYAN, Color.PINK
+    };
+
+    public HanoiGame(boolean playerMode) {
+        this.playerMode = playerMode;
+        initializeGame();
+        setupGUI();
+
+        if (!playerMode) {
+            generateSolution();
+            startAutoPlay();
+        }
+    }
+
+    private void initializeGame() {
+        towers = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            towers.add(new Stack<>());
+        }
+
+        for (int i = NUM_DISKS; i >= 1; i--) {
+            towers.get(0).push(i);
+        }
+
+        moves = new ArrayList<>();
+        currentMoveIndex = 0;
+    }
+
+    private void setupGUI() {
+        setTitle("Torre de Hanói");
+        setSize(WIDTH, HEIGHT);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        GamePanel gamePanel = new GamePanel();
+        add(gamePanel);
+
+        if (playerMode) {
+            gamePanel.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    handlePlayerMove(e.getX());
+                }
+            });
+        }
+
+        setVisible(true);
+    }
+
+    private void handlePlayerMove(int mouseX) {
+        int towerIndex = getTowerFromClick(mouseX);
+
+        if (towerIndex == -1) return;
+
+        if (selectedTower == -1) {
+            if (!towers.get(towerIndex).isEmpty()) {
+                selectedTower = towerIndex;
+                repaint();
+            }
+        } else {
+            if (isValidMove(selectedTower, towerIndex)) {
+                int disk = towers.get(selectedTower).pop();
+                towers.get(towerIndex).push(disk);
+
+                if (checkWin()) {
+                    JOptionPane.showMessageDialog(this, "Parabéns! Você venceu!");
+                }
+            }
+            selectedTower = -1;
+            repaint();
+        }
+    }
+
+    private int getTowerFromClick(int mouseX) {
+        int towerSpacing = WIDTH / 3;
+        for (int i = 0; i < 3; i++) {
+            int towerCenter = (i * towerSpacing) + (towerSpacing / 2);
+            if (Math.abs(mouseX - towerCenter) < 50) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean isValidMove(int from, int to) {
+        if (towers.get(from).isEmpty()) return false;
+        if (towers.get(to).isEmpty()) return true;
+
+        int fromDisk = towers.get(from).peek();
+        int toDisk = towers.get(to).peek();
+
+        return fromDisk < toDisk;
+    }
+
+    private boolean checkWin() {
+        return towers.get(1).size() == NUM_DISKS || towers.get(2).size() == NUM_DISKS;
+    }
+
+    private void generateSolution() {
+        moves.clear();
+        solveHanoi(NUM_DISKS, 0, 2, 1);
+    }
+
+    private void solveHanoi(int n, int from, int to, int aux) {
+        if (n == 1) {
+            moves.add(new int[]{from, to});
+            return;
+        }
+        solveHanoi(n - 1, from, aux, to);
+        moves.add(new int[]{from, to});
+        solveHanoi(n - 1, aux, to, from);
+    }
+
+    private void startAutoPlay() {
+        autoTimer = new Timer(1000, e -> {
+            if (currentMoveIndex < moves.size()) {
+                int[] move = moves.get(currentMoveIndex);
+                int from = move[0];
+                int to = move[1];
+
+                int disk = towers.get(from).pop();
+                towers.get(to).push(disk);
+
+                currentMoveIndex++;
+                repaint();
+
+                if (checkWin()) {
+                    autoTimer.stop();
+                    JOptionPane.showMessageDialog(this, "Solução completa!");
+                }
+            } else {
+                autoTimer.stop();
+            }
+        });
+        autoTimer.start();
+    }
+
+    class GamePanel extends JPanel {
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            drawTowers(g);
+            drawDisks(g);
+            drawSelectedDisk(g);
+        }
+
+        private void drawTowers(Graphics g) {
+            g.setColor(Color.BLACK);
+            int towerSpacing = getWidth() / 3;
+            int baseY = getHeight() - 100;
+
+            g.fillRect(50, baseY, getWidth() - 100, BASE_HEIGHT);
+
+            for (int i = 0; i < 3; i++) {
+                int x = (i * towerSpacing) + (towerSpacing / 2) - (TOWER_WIDTH / 2);
+                int y = baseY - TOWER_HEIGHT;
+
+                g.setColor(Color.DARK_GRAY);
+                g.fillRect(x, y, TOWER_WIDTH, TOWER_HEIGHT);
+
+                g.setColor(Color.BLACK);
+                g.drawString("Torre " + (i + 1), x - 10, baseY + 30);
+            }
+        }
+
+        private void drawDisks(Graphics g) {
+            int towerSpacing = getWidth() / 3;
+            int baseY = getHeight() - 100;
+
+            for (int towerIndex = 0; towerIndex < 3; towerIndex++) {
+                Stack<Integer> tower = towers.get(towerIndex);
+                int towerX = (towerIndex * towerSpacing) + (towerSpacing / 2);
+
+                for (int i = 0; i < tower.size(); i++) {
+                    int diskSize = tower.get(i);
+                    int diskWidth = MIN_DISK_WIDTH + (diskSize - 1) * DISK_WIDTH_INCREMENT;
+                    int diskX = towerX - (diskWidth / 2);
+                    int diskY = baseY - (i + 1) * DISK_HEIGHT - BASE_HEIGHT;
+
+                    g.setColor(diskColors[(diskSize - 1) % diskColors.length]);
+                    g.fillRect(diskX, diskY, diskWidth, DISK_HEIGHT);
+
+                    g.setColor(Color.BLACK);
+                    g.drawRect(diskX, diskY, diskWidth, DISK_HEIGHT);
+
+                    g.setColor(Color.WHITE);
+                    g.drawString(String.valueOf(diskSize), towerX - 5, diskY + DISK_HEIGHT / 2 + 5);
+                }
+            }
+        }
+
+        private void drawSelectedDisk(Graphics g) {
+            if (selectedTower != -1 && !towers.get(selectedTower).isEmpty()) {
+                int diskSize = towers.get(selectedTower).peek();
+                int diskWidth = MIN_DISK_WIDTH + (diskSize - 1) * DISK_WIDTH_INCREMENT;
+                int diskX = getWidth() / 2 - (diskWidth / 2);
+                int diskY = 50;
+
+                g.setColor(diskColors[(diskSize - 1) % diskColors.length]);
+                g.fillRect(diskX, diskY, diskWidth, DISK_HEIGHT);
+
+                g.setColor(Color.BLACK);
+                g.drawRect(diskX, diskY, diskWidth, DISK_HEIGHT);
+
+                g.drawString("Disco Selecionado", diskX, diskY - 10);
+            }
+        }
+    }
+}
